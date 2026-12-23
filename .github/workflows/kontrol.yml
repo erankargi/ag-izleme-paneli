@@ -1,0 +1,39 @@
+name: Kontrol
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.14"}
+          - {os: macos-latest, python: "3.14"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+      # Testler ARP çıktısını örnek metinle dener; burada Linux'un gerçek tablosu okunur.
+      - name: Linux'ta gerçek ölçüm
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq net-tools
+          python -c "from noc.arp import *; g = ag_gecidi_bul(); assert g in arp_oku(), g"
+          cp config.example.toml config.toml
+          python main.py --bir-kez
