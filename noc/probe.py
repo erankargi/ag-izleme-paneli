@@ -19,6 +19,7 @@ class Olcum:
     port: int
     durum: str
     gecikme_ms: float | None = None
+    tur: str = "tcp"
 
 
 def tcp_olc(ip: str, port: int, zaman_asimi: float) -> tuple[str, float | None]:
@@ -75,12 +76,12 @@ def olc(hedef: dict, gecit_ip: str | None, zaman_asimi: float) -> Olcum:
     adres, port = hedef["adres"], hedef["port"]
     if adres == "ag_gecidi":
         if gecit_ip is None:
-            return Olcum(hedef["ad"], adres, port, HATA)
+            return Olcum(hedef["ad"], adres, port, HATA, tur=hedef["tur"])
         adres = gecit_ip
     try:
         ip = socket.gethostbyname(adres)  # ad çözme süresi gecikmeye karışmasın
     except OSError:
-        return Olcum(hedef["ad"], adres, port, HATA)
+        return Olcum(hedef["ad"], adres, port, HATA, tur=hedef["tur"])
     olcer = dns_olc if hedef["tur"] == "dns" else tcp_olc
     durum, gecikme = olcer(ip, port, zaman_asimi)
-    return Olcum(hedef["ad"], adres, port, durum, gecikme)
+    return Olcum(hedef["ad"], adres, port, durum, gecikme, hedef["tur"])

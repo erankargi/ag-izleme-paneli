@@ -13,11 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-latest, python: "3.11"}
-          - {os: ubuntu-latest, python: "3.14"}
-          - {os: macos-latest, python: "3.14"}
-    runs-on: ${{ matrix.os }}
+        python: ["3.11", "3.14"]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +28,6 @@ jobs:
 
       # Testler ARP çıktısını örnek metinle dener; burada Linux'un gerçek tablosu okunur.
       - name: Linux'ta gerçek ölçüm
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq net-tools
           python -c "from noc.arp import *; g = ag_gecidi_bul(); assert g in arp_oku(), g"

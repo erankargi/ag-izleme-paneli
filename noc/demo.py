@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from noc.cycle import turu_isle
+from noc.diagnose import Kontrol, Teshis, teshis_koy
 from noc.probe import ACIK, ZAMAN_ASIMI, Olcum
 from noc.store import Depo
 
@@ -28,6 +29,12 @@ SERVISLER = [  # ad, adres, port, olağan gecikme (ms)
     ("Muhasebe RDP", "192.168.10.20", 3389, 4),
     ("Web sitesi HTTPS", "www.example.com", 443, 28),
 ]
+
+
+def demo_teshis(olcumler: list[Olcum], gecit_ip: str | None, calisanlar: list[Olcum]) -> list[Teshis]:
+    # Senaryoda ağ sağlam, yalnızca sunucu kapalı. Kararı gerçek kural verir.
+    kontrol = Kontrol(gecit_var=True, gecit=True, internet=True, dns=True, dis_dns=True)
+    return [teshis_koy(olcum, kontrol, ayakta=False) for olcum in olcumler]
 
 
 def demo_uret(yol: str | Path) -> None:
@@ -58,5 +65,5 @@ def demo_uret(yol: str | Path) -> None:
             if ad == "Web sitesi HTTPS" and 135 <= dakika < 150:
                 gecikme = rastgele.gauss(240, 25)
             olcumler.append(Olcum(ad, adres, port, durum, gecikme))
-        turu_isle(depo, baslangic + dakika * 60, arp, GECIT, olcumler)
+        turu_isle(depo, baslangic + dakika * 60, arp, GECIT, olcumler, demo_teshis)
     depo.kapat()

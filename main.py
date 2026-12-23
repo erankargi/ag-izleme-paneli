@@ -13,6 +13,7 @@ from pathlib import Path
 from noc.arp import ag_gecidi_bul, agi_uyandir, arp_oku
 from noc.cycle import turu_isle
 from noc.demo import demo_uret
+from noc.diagnose import teshis_et
 from noc.notify import bekleyenleri_gonder, env_yukle, telegram_hazir
 from noc.probe import olc
 from noc.store import Depo
@@ -56,7 +57,7 @@ def bir_tur(depo: Depo, ayar: dict, tara: bool) -> None:
     if not arp_tablosu:
         print("  ARP tablosu boş, cihazlar izlenemiyor. macOS'ta Sistem Ayarları > Gizlilik ve "
               "Güvenlik > Yerel Ağ bölümünde Python'a izin ver; Linux'ta net-tools paketini kur.")
-    olaylar = turu_isle(depo, zaman, arp_tablosu, gecit, olcumler)
+    olaylar = turu_isle(depo, zaman, arp_tablosu, gecit, olcumler, teshis_et)
 
     calisan = sum(o.gecikme_ms is not None for o in olcumler)
     saat = datetime.fromtimestamp(zaman).strftime("%H:%M:%S")

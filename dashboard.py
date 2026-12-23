@@ -106,7 +106,7 @@ def panel() -> None:
             pd.DataFrame({
                 "Saat": saate_cevir(olay["zaman"]).dt.strftime("%d.%m %H:%M"),
                 "Seviye": olay["seviye"].map(SEVIYE),
-                "Ne oldu?": olay["mesaj"],
+                "Ne oldu?": olay["mesaj"].str.replace("\n", "  \n"),  # Markdown satır sonu
             }).head(50).set_index("Saat")
         )
 

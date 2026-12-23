@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from noc import notify
+from noc import diagnose, notify
 from noc.arp import agi_uyandir, arp_coz, rastgele_mac_mi
 from noc.cycle import turu_isle
 from noc.demo import demo_uret
+from noc.diagnose import BILGISAYAR, DNS, INTERNET, SERVIS, Kontrol, Teshis, dis_hedef_mi, teshis_koy
+from noc.diagnose import GECIT as MODEM
 from noc.probe import ACIK, HATA, KAPALI, ZAMAN_ASIMI, Olcum, dns_cevabi_gecerli, dns_olc, tcp_olc
 from noc.report import csv_yap, markdown_yap, rapor_hazirla
 from noc.rules import arp_kurallari, izleme_kurali
@@ -252,3 +254,105 @@ def test_telegram_baglantisi_sertifika_listesini_kullanir(monkeypatch):
     baglam = notify._tls()
     assert baglam.verify_mode == notify.ssl.CERT_REQUIRED
     assert baglam.cert_store_stats()["x509_ca"] > 0
+
+
+# --- Teşhis ---
+
+SAGLAM = Kontrol(gecit_var=True, gecit=True, internet=True, dns=True, dis_dns=True)
+AG_YOK = Kontrol(gecit_var=False, gecit=False, internet=False, dns=False, dis_dns=False)
+MODEM_KAPALI = Kontrol(gecit_var=True, gecit=False, internet=False, dns=False, dis_dns=False)
+HAT_KESIK = Kontrol(gecit_var=True, gecit=True, internet=False, dns=False, dis_dns=False)
+DNS_BOZUK = Kontrol(gecit_var=True, gecit=True, internet=True, dns=False, dis_dns=True)
+
+
+@pytest.mark.parametrize("adres, durum, kontrol, ayakta, yer, ipucu", [
+    ("www.example.com", HATA, AG_YOK, None, BILGISAYAR, "Wi-Fi"),
+    ("www.example.com", HATA, MODEM_KAPALI, None, MODEM, "modemde"),
+    ("10.0.0.10", ZAMAN_ASIMI, MODEM_KAPALI, False, MODEM, "modemde"),
+    ("www.example.com", HATA, HAT_KESIK, None, INTERNET, "internet hattında"),
+    ("10.0.0.10", ZAMAN_ASIMI, HAT_KESIK, False, SERVIS, "Cihaz hiç cevap vermiyor"),
+    ("www.example.com", HATA, DNS_BOZUK, None, DNS, "1.1.1.1"),
+    ("8.8.8.8", ZAMAN_ASIMI, DNS_BOZUK, True, SERVIS, "servis düzgün cevap vermiyor"),
+    ("yok.example.com", HATA, SAGLAM, None, SERVIS, "ad bulunamadı"),
+    ("10.0.0.10", ZAMAN_ASIMI, SAGLAM, True, SERVIS, "Cihaz ayakta"),
+    ("10.0.0.10", KAPALI, MODEM_KAPALI, None, SERVIS, "reddediyor"),
+])
+def test_teshis_ilk_bozuk_halkayi_bulur(adres, durum, kontrol, ayakta, yer, ipucu):
+    teshis = teshis_koy(Olcum("X", adres, 443, durum), kontrol, ayakta)
+    assert teshis.yer == yer
+    assert ipucu in teshis.metin
+
+
+@pytest.mark.parametrize("kontrol, yer", [(HAT_KESIK, INTERNET), (DNS_BOZUK, DNS), (SAGLAM, SERVIS)])
+def test_dns_hedefi_ortak_nedene_baglanir(kontrol, yer):
+    assert teshis_koy(Olcum("Modem DNS", GECIT, 53, HATA, tur="dns"), kontrol, True).yer == yer
+
+
+def test_vpn_varken_bilgisayar_suclanmaz():
+    vpn = Kontrol(gecit_var=False, gecit=True, internet=True, dns=True, dis_dns=True)
+    assert teshis_koy(Olcum("X", "10.0.0.10", 22, ZAMAN_ASIMI), vpn, False).yer == SERVIS
+
+
+@pytest.mark.parametrize("dusen, calisan, yer", [
+    ("10.0.0.10", "10.0.0.11", SERVIS),  # yerel ağın kalanı sağlam
+    (GECIT, "10.0.0.11", MODEM),
+    ("www.example.com", "10.0.0.11", MODEM),
+    ("www.example.com", GECIT, INTERNET),
+    ("www.example.com", "example.org", SERVIS),  # başka bir site açılıyorsa hat sağlamdır
+])
+def test_calisan_hedefler_kanit_sayilir(dusen, calisan, yer):
+    engelli = Kontrol(gecit_var=True, gecit=False, internet=False, dns=True, dis_dns=False, gecit_ip=GECIT)
+    kontrol = diagnose.kanit_ekle(engelli, [Olcum("Y", calisan, 443, ACIK, 5.0)])
+    assert teshis_koy(Olcum("X", dusen, 443, ZAMAN_ASIMI), kontrol, False).yer == yer
+
+
+def test_ic_ve_dis_hedef_ayrilir():
+    assert [dis_hedef_mi(a) for a in ("8.8.8.8", "www.example.com", "10.0.0.5", "nas.local", "nas")] \
+        == [True, True, False, False, False]
+
+
+@pytest.mark.parametrize("internet, ping, modem_portu, beklenen", [
+    (ACIK, False, ZAMAN_ASIMI, True),  # modem ping'i engelliyor ama internet geçiyor
+    (ZAMAN_ASIMI, False, KAPALI, True),  # portu kapalı ama cevap veriyor
+    (ZAMAN_ASIMI, False, ZAMAN_ASIMI, False),
+])
+def test_ping_engelleyen_modem_bozuk_sayilmaz(monkeypatch, internet, ping, modem_portu, beklenen):
+    monkeypatch.setattr(diagnose, "ping", lambda ip: ping)
+    monkeypatch.setattr(diagnose, "tcp_olc", lambda ip, port, sure: (modem_portu if ip == GECIT else internet, None))
+    monkeypatch.setattr(diagnose, "dns_olc", lambda *a: (ACIK, 1.0))
+    assert diagnose.kontrol_et(GECIT).gecit is beklenen
+
+
+def servis_turu(depo, dakika, durumlar, teshis_et):
+    olcumler = [
+        Olcum(ad, "10.0.0.10", 80, durum, 5.0 if durum == ACIK else None) for ad, durum in durumlar.items()
+    ]
+    return turu_isle(depo, dakika * 60, {GECIT: GMAC}, GECIT, olcumler, teshis_et)
+
+
+def test_ortak_neden_tek_mesaj_olur(tmp_path):
+    depo = Depo(tmp_path / "ag.db")
+    cagri = []
+
+    def sahte(dusenler, gecit, calisanlar):
+        cagri.append(len(dusenler))
+        return [Teshis(SERVIS if o.ad == "C" else MODEM, f"neden {o.ad}") for o in dusenler]
+
+    akis = [servis_turu(depo, d, dict.fromkeys("ABC", KAPALI if d < 4 else ACIK), sahte) for d in range(1, 5)]
+    depo.kapat()
+    assert [turler(o) for o in akis] == [[], [], ["SERVIS_DUSTU"] * 2, ["SERVIS_DUZELDI"]]
+    ortak, ayri = (o.mesaj for o in akis[2])
+    assert ortak.startswith("2 servis birden") and "• A" in ortak and "• B" in ortak and ortak.endswith("neden A")
+    assert ayri.startswith("C ") and ayri.endswith("neden C")
+    assert akis[3][0].mesaj.startswith("3 servis yeniden")
+    assert cagri == [3]  # teşhis her turda değil, yalnızca yeni arızada çalışır
+
+
+def test_teshis_bozulsa_da_uyari_gider(tmp_path):
+    def bozuk(dusenler, gecit, calisanlar):
+        raise RuntimeError
+
+    depo = Depo(tmp_path / "ag.db")
+    olaylar = [servis_turu(depo, d, {"A": KAPALI}, bozuk) for d in range(1, 4)][-1]
+    depo.kapat()
+    assert turler(olaylar) == ["SERVIS_DUSTU"]
