@@ -2,8 +2,10 @@ import socket
 import struct
 import threading
 import urllib.error
+from pathlib import Path
 
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from noc import notify
 from noc.arp import agi_uyandir, arp_coz, rastgele_mac_mi
@@ -11,7 +13,7 @@ from noc.cycle import turu_isle
 from noc.demo import demo_uret
 from noc.probe import ACIK, HATA, KAPALI, ZAMAN_ASIMI, Olcum, dns_cevabi_gecerli, dns_olc, tcp_olc
 from noc.report import csv_yap, markdown_yap, rapor_hazirla
-from noc.rules import arp_kurallari
+from noc.rules import arp_kurallari, izleme_kurali
 from noc.store import Depo
 from noc.vendor import uretici
 
@@ -110,10 +112,18 @@ def test_izlemenin_kapali_oldugu_sure_kesinti_sayilmaz():
 
     # 5 dakikalık kesinti görülür, bilgisayar 15 saat kapanır, açılınca servis çalışıyordur.
     olaylar = isle([(i * 60, ZAMAN_ASIMI) for i in range(6)] + [(54000, ACIK)])
-    assert turler(olaylar) == ["SERVIS_DUSTU", "SERVIS_DUZELDI"]
-    assert "en az 5 dk" in olaylar[1].mesaj
+    assert turler(olaylar) == ["SERVIS_DUSTU", "IZLEME_DURDU", "SERVIS_DUZELDI"]
+    assert "14 sa 55 dk" in olaylar[1].mesaj
+    assert "en az 5 dk" in olaylar[2].mesaj
     # Boşluğun iki yanındaki hatalar "üst üste" sayılmaz.
-    assert isle([(0, ZAMAN_ASIMI), (60, ZAMAN_ASIMI), (54000, ZAMAN_ASIMI)]) == []
+    olaylar = isle([(0, ZAMAN_ASIMI), (60, ZAMAN_ASIMI), (54000, ZAMAN_ASIMI)])
+    assert turler(olaylar) == ["IZLEME_DURDU"]
+
+
+def test_kisa_gecikme_izleme_durdu_sayilmaz():
+    assert izleme_kurali(None, 1000, 180) == []  # ilk çalıştırma
+    assert izleme_kurali(1000, 1180, 180) == []
+    assert turler(izleme_kurali(1000, 1181, 180)) == ["IZLEME_DURDU"]
 
 
 def test_gecikme_bir_kez_bildirilir():
@@ -165,6 +175,14 @@ def test_demo_butun_olaylari_birer_kez_uretir(tmp_path):
         "IP_DEGISTI", "GECIKME_YUKSEK", "GECIT_MAC_DEGISTI",
     ]
     depo.kapat()
+
+
+def test_panel_hatasiz_acilir(tmp_path, monkeypatch):
+    demo_uret(tmp_path / "demo.db")
+    monkeypatch.setenv("NOC_DB", str(tmp_path / "demo.db"))
+    panel = AppTest.from_file(Path(__file__).parent.parent / "dashboard.py", default_timeout=30).run()
+    assert not panel.exception
+    assert panel.metric[0].value == "5 / 5"
 
 
 def test_gonderilemeyen_uyari_sonra_yeniden_denenir(tmp_path, monkeypatch):

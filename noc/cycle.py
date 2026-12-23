@@ -1,7 +1,7 @@
 """Bir ölçüm turunu işler. Gerçek izleme de demo da aynı yoldan geçer."""
 
 from noc.probe import Olcum
-from noc.rules import Olay, arp_kurallari, servis_kurallari
+from noc.rules import Olay, arp_kurallari, izleme_kurali, servis_kurallari
 from noc.store import Depo
 
 
@@ -11,10 +11,11 @@ def turu_isle(
     # Geçidin MAC'i yalnızca aynı IP için kıyaslanır. İki ağ da aynı geçit IP'sini
     # kullanıyorsa ağ değiştirmek yine yanlış alarm üretir.
     gecit_anahtari = f"gecit_mac:{gecit_ip}"
-    olaylar = arp_kurallari(
+    bosluk = 3 * float(depo.ayar_oku("aralik_sn") or 60)
+    olaylar = izleme_kurali(depo.son_olcum(), zaman, bosluk)
+    olaylar += arp_kurallari(
         depo.cihazlar(), arp_tablosu, gecit_ip, depo.ayar_oku(gecit_anahtari)
     )
-    bosluk = 3 * float(depo.ayar_oku("aralik_sn") or 60)
     with depo.db:  # tur ya bütünüyle yazılır ya da hiç yazılmaz
         depo.cihazlari_yaz(zaman, arp_tablosu)
         if gecit_ip in arp_tablosu:

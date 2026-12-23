@@ -1,6 +1,7 @@
 """Neyin anormal olduğuna karar veren kurallar. Ağa ve veritabanına dokunmaz."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from statistics import median
 
 from noc.arp import rastgele_mac_mi
@@ -44,6 +45,16 @@ class Olay:
     tur: str
     seviye: str
     mesaj: str
+
+
+def izleme_kurali(son_olcum: float | None, zaman: float, bosluk: float) -> list[Olay]:
+    """İzleme bir süre kapalı kaldıysa, yeniden başlayınca bunu bildirir."""
+    if son_olcum is None or zaman - son_olcum <= bosluk:
+        return []
+    bas, son = (datetime.fromtimestamp(z).strftime("%d.%m %H:%M") for z in (son_olcum, zaman))
+    return [Olay("IZLEME_DURDU", UYARI,
+                 f"İzleme {bas} ile {son} arasında çalışmadı ({sure_yaz(zaman - son_olcum)}). "
+                 "Bu sürede ağda ne olduğu bilinmiyor.")]
 
 
 def arp_kurallari(

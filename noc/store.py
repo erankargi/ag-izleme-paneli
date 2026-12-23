@@ -55,6 +55,9 @@ class Depo:
             (zaman, o.ad, o.adres, o.port, o.durum, o.gecikme_ms),
         )
 
+    def son_olcum(self) -> float | None:
+        return self.db.execute("SELECT MAX(zaman) FROM olcum").fetchone()[0]
+
     def gecmis(self, ad: str, adet: int = 33) -> list[tuple[str, float | None]]:
         satirlar = self.db.execute(
             "SELECT durum, gecikme_ms FROM olcum WHERE ad = ? ORDER BY id DESC LIMIT ?", (ad, adet)
