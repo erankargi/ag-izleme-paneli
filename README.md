@@ -32,6 +32,10 @@ Panel `http://localhost:8501` adresinde açılır. Demo üç saatlik bir ofis a�
 
 Aynı arıza her dakika mesaj üretmez: ilk uyarıdan sonra kesinti sürdükçe 30 dakikada bir hatırlatma, düzelince de kesinti süresiyle birlikte kapanış mesajı gider.
 
+Gerçek bir deneme: çalışan bir servis bilerek kapatılıp 3 dakika sonra açıldı.
+
+<img src="docs/telegram.png" alt="Telegram'a gelen arıza ve düzelme mesajları" width="400">
+
 Varsayılan ölçüm aralığı 60 saniyedir; düşen bir servis yaklaşık 2-3 dakikada bildirilir. "Normal" gecikme, servisin yakın geçmişteki ölçümlerinin ortancasıdır ve en az 10 başarılı ölçüm ister.
 
 Yeni cihaz uyarılarında ve cihaz listesinde, MAC adresinin ilk 3 baytından bulunan üretici adı da yazar.
