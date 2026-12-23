@@ -188,7 +188,7 @@ def test_telegram_hatasi_anahtari_yazdirmaz(monkeypatch, capsys):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "gizli-anahtar")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
 
-    def reddet(istek, timeout):
+    def reddet(istek, timeout, context):
         raise urllib.error.HTTPError(istek.full_url, 401, "Unauthorized", {}, None)
 
     monkeypatch.setattr(notify.urllib.request, "urlopen", reddet)
@@ -225,3 +225,12 @@ def test_rapor_kesintiyi_sayar_izleme_boslugunu_saymaz():
     assert csv_yap(rapor).decode("utf-8-sig").splitlines()[1] == "SSH;80,00;1;4 dk;10,0;10,0;25;23 dk"
     assert "| SSH | 80,00 | 1 | 4 dk |" in markdown_yap(rapor)
     depo.kapat()
+
+
+def test_telegram_baglantisi_sertifika_listesini_kullanir(monkeypatch):
+    # python.org'un macOS kurulumunda sistem listesi boş; certifi olmadan mesaj hiç gitmiyordu.
+    monkeypatch.setenv("SSL_CERT_FILE", "/yok")
+    monkeypatch.setenv("SSL_CERT_DIR", "/yok")
+    baglam = notify._tls()
+    assert baglam.verify_mode == notify.ssl.CERT_REQUIRED
+    assert baglam.cert_store_stats()["x509_ca"] > 0

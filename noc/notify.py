@@ -2,11 +2,14 @@
 
 import json
 import os
+import ssl
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+
+import certifi
 
 from noc.store import Depo
 
@@ -27,12 +30,19 @@ def telegram_hazir() -> bool:
     return bool(os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID"))
 
 
+def _tls() -> ssl.SSLContext:
+    # python.org'un macOS kurulumu sertifika listesiyle gelmez; sistemdekine certifi'ninkini ekle.
+    baglam = ssl.create_default_context()
+    baglam.load_verify_locations(certifi.where())
+    return baglam
+
+
 def telegram_gonder(metin: str) -> bool:
     adres = f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage"
     veri = json.dumps({"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": metin}).encode()
     istek = urllib.request.Request(adres, veri, {"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(istek, timeout=10) as cevap:
+        with urllib.request.urlopen(istek, timeout=10, context=_tls()) as cevap:
             return cevap.status == 200
     except (OSError, ValueError) as hata:
         # Adresin içinde anahtar var; hatanın kendisini değil yalnızca türünü yaz.
