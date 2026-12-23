@@ -1,5 +1,7 @@
 # Ağ İzleme Paneli
 
+[![Kontrol](https://github.com/erankargi/ag-izleme-paneli/actions/workflows/kontrol.yml/badge.svg)](https://github.com/erankargi/ag-izleme-paneli/actions/workflows/kontrol.yml)
+
 Yerel ağdaki cihazları ve servisleri izleyen, bir şey ters gittiğinde Telegram'dan haber veren küçük bir Python projesi. Amacı, sorunu kullanıcı fark etmeden önce görmek.
 
 ![Demo verisiyle panel](docs/panel.png)
@@ -29,6 +31,7 @@ Panel `http://localhost:8501` adresinde açılır. Demo üç saatlik bir ofis a�
 | Gecikme | Bağlantı ya da cevap süresi (ms) | Üst üste 3 ölçüm, normalin hem 3 katını hem 50 ms fazlasını aşınca | Uyarı | Evet |
 | Yeni cihaz | İşletim sisteminin ARP tablosu | Daha önce görülmemiş bir MAC adresi çıkınca | Uyarı (rastgele MAC ise bilgi) | Yalnızca uyarı |
 | IP değişikliği | Aynı MAC'in önceki IP'siyle karşılaştırma | Cihaz eski IP'sini bırakıp yenisine geçince | Bilgi | Hayır |
+| İzlemenin kendisi | Son ölçümden bu yana geçen süre | 3 ölçüm aralığından uzun durup yeniden başlayınca | Uyarı | Evet |
 
 Aynı arıza her dakika mesaj üretmez: ilk uyarıdan sonra kesinti sürdükçe 30 dakikada bir hatırlatma, düzelince de kesinti süresiyle birlikte kapanış mesajı gider.
 
@@ -99,7 +102,7 @@ Yönetici izni gerekmez. macOS'ta cihaz sayısı 0 çıkıyorsa Sistem Ayarları
 python -m pytest
 ```
 
-Testler dış ağa çıkmaz; ölçüm kodu bu bilgisayarda açılan geçici soketlerle denenir.
+Testler dış ağa çıkmaz; ölçüm kodu bu bilgisayarda açılan geçici soketlerle denenir. GitHub Actions, testleri her değişiklikte Linux ve macOS'ta çalıştırır; Linux'ta ayrıca gerçek bir ölçüm yapar.
 
 ## Sınırları
 
@@ -111,4 +114,5 @@ Testler dış ağa çıkmaz; ölçüm kodu bu bilgisayarda açılan geçici soke
 - Sahte ARP paketi üretmez, trafiği dinlemez. Servislere normal TCP ve DNS bağlantısıyla sorar; `--tara` ise ağdaki her adrese paket yollar.
 - Üretici adı IEEE'nin [açık listesinden](https://standards-oui.ieee.org/oui/oui.csv) gelir (23 Aralık 2026 kopyası). Rastgele MAC'lerde üretici bulunamaz.
 - MAC adresi taklit edilebilir; bu proje bir güvenlik duvarının ya da saldırı tespit sisteminin yerini tutmaz.
-- Yalnızca IPv4 desteklenir. macOS'ta denendi; Linux için kod var ama denenmedi.
+- İzleyen bilgisayar kapanırsa o sırada uyarı gelmez; kapalı kaldığı süre ancak yeniden başlayınca bildirilir.
+- Yalnızca IPv4 desteklenir. macOS'ta bir ev ağında, Linux'ta yalnızca GitHub'ın sunucusunda denendi.
