@@ -1,0 +1,43 @@
+# Bu dosyayı config.toml adıyla kopyala ve kendi ağına göre düzenle.
+# Yalnızca sahibi olduğun ya da izin aldığın ağı ve cihazları izle.
+
+aralik_sn = 60              # iki ölçüm arasındaki süre
+zaman_asimi_sn = 2          # cevap için en fazla bekleme
+
+# adres = "ag_gecidi" yazılırsa modemin/router'ın adresi otomatik bulunur.
+[[hedef]]
+ad = "Modem arayüzü"
+adres = "ag_gecidi"
+port = 80
+tur = "tcp"
+
+[[hedef]]
+ad = "Modem DNS"
+adres = "ag_gecidi"
+port = 53
+tur = "dns"                 # port kontrolü değil, gerçek DNS sorgusu
+
+[[hedef]]
+ad = "Cloudflare DNS"
+adres = "1.1.1.1"
+port = 53
+tur = "dns"
+
+[[hedef]]
+ad = "İnternet (HTTPS)"
+adres = "example.com"
+port = 443
+tur = "tcp"
+
+# Örnek: kendi sunucun
+# [[hedef]]
+# ad = "Sunucu SSH"
+# adres = "192.168.1.10"
+# port = 22
+# tur = "tcp"
+#
+# [[hedef]]
+# ad = "Windows RDP"
+# adres = "192.168.1.20"
+# port = 3389
+# tur = "tcp"
