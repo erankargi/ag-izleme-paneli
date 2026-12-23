@@ -9,6 +9,8 @@ Yerel ağdaki cihazları ve servisleri izleyen, bir şey ters gittiğinde Telegr
 Kendi ağını taramana gerek yok; demo, uydurma veriyle çalışır. Python 3.11 veya üstü gerekir.
 
 ```bash
+git clone https://github.com/erankargi/ag-izleme-paneli.git
+cd ag-izleme-paneli
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
