@@ -3,11 +3,15 @@
 import os
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import altair as alt
 import pandas as pd
 import streamlit as st
+
+from noc.report import BASLIKLAR, csv_yap, markdown_yap, rapor_hazirla, sure_yaz, tablo
+from noc.vendor import uretici
 
 DB = Path(os.environ.get("NOC_DB", "veri/ag.db")).resolve()
 DEMO = DB.name == "demo.db"
@@ -21,12 +25,13 @@ SEVIYE = {"kritik": "🔴 Kritik", "uyari": "🟠 Uyarı", "bilgi": "🔵 Bilgi"
 SAAT_DILIMI = time.localtime().tm_gmtoff
 
 
+def baglan() -> closing[sqlite3.Connection]:
+    return closing(sqlite3.connect(f"{DB.as_uri()}?mode=ro", uri=True, timeout=10))
+
+
 def oku(sorgu: str, *degerler) -> pd.DataFrame:
-    baglanti = sqlite3.connect(f"{DB.as_uri()}?mode=ro", uri=True, timeout=10)
-    try:
-        return pd.read_sql_query(sorgu, baglanti, params=degerler)
-    finally:
-        baglanti.close()
+    with baglan() as db:
+        return pd.read_sql_query(sorgu, db, params=degerler)
 
 
 def saate_cevir(sutun: pd.Series) -> pd.Series:
@@ -55,7 +60,7 @@ def panel() -> None:
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Çalışan servis", f"{calisan} / {len(son)}")
     k2.metric("Ağda görülen cihaz", simdiki)
-    k3.metric("Kritik olay (24 saat)", int((olay["seviye"] == "kritik").sum()))
+    k3.metric("Kritik arıza (24 saat)", int(olay["tur"].isin(["SERVIS_DUSTU", "GECIT_MAC_DEGISTI"]).sum()))
     k4.metric("Son ölçüm", saate_cevir(pd.Series([son_olcum]))[0].strftime("%H:%M:%S"))
 
     sol, sag = st.columns(2)
@@ -80,7 +85,7 @@ def panel() -> None:
         olcum["Saat"] = saate_cevir(olcum["zaman"])
         st.altair_chart(
             alt.Chart(olcum).mark_line(strokeWidth=2, color="#2a78d6").encode(
-                x=alt.X("Saat:T", title=None, axis=alt.Axis(format="%H:%M", grid=False)),
+                x=alt.X("Saat:T", title=None, axis=alt.Axis(format="%H:%M", grid=False, labelFlush=True)),
                 y=alt.Y("gecikme_ms:Q", title="ms", scale=alt.Scale(zero=True)),
                 tooltip=[
                     alt.Tooltip("Saat:T", format="%H:%M"),
@@ -105,14 +110,23 @@ def panel() -> None:
             }).head(50).set_index("Saat")
         )
 
+    st.subheader("Erişilebilirlik özeti")
+    donem = st.radio("Dönem", ["Son 24 saat", "Son 7 gün"], horizontal=True, label_visibility="collapsed")
+    with baglan() as db:
+        rapor = rapor_hazirla(db, son_olcum, 24 if donem == "Son 24 saat" else 168, aralik, DEMO)
+    st.dataframe(pd.DataFrame(tablo(rapor), columns=BASLIKLAR), hide_index=True, width="stretch")
+    st.caption(f"Bu dönemde izlemenin çalıştığı süre: {sure_yaz(rapor.olculen_sn)}")
+    ad = f"{'demo-' if DEMO else ''}ag-raporu-{time.strftime('%Y-%m-%d', time.localtime(son_olcum))}"
+    d1, d2, _ = st.columns([1, 1, 3])
+    d1.download_button("CSV indir", csv_yap(rapor), f"{ad}.csv", "text/csv", width="stretch")
+    d2.download_button("Markdown indir", markdown_yap(rapor), f"{ad}.md", "text/markdown", width="stretch")
+
     st.subheader("Cihazlar")
     st.dataframe(
         pd.DataFrame({
             "IP": cihaz["ip"],
             "MAC": cihaz["mac"],
-            "MAC türü": [
-                "Rastgele" if int(mac[:2], 16) & 2 else "Üretici" for mac in cihaz["mac"]
-            ],
+            "Üretici": cihaz["mac"].map(uretici),
             "İlk görülme": saate_cevir(cihaz["ilk_gorulme"]),
             "Son görülme": saate_cevir(cihaz["son_gorulme"]),
         }),

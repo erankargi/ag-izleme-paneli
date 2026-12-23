@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -44,7 +45,7 @@ def bekleyenleri_gonder(depo: Depo, baslangic: float) -> None:
     """İnternet kesikken gönderilemeyen uyarılar, bağlantı gelince sırayla gider."""
     if not telegram_hazir():
         return
-    for olay_id, zaman, seviye, mesaj in depo.bildirilecekler(baslangic):
+    for olay_id, zaman, seviye, mesaj in depo.bildirilecekler(baslangic, time.time()):
         saat = datetime.fromtimestamp(zaman).strftime("%H:%M")
         if not telegram_gonder(f"{SIMGE[seviye]} {saat} {mesaj}"):
             return

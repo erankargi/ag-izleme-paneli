@@ -10,8 +10,17 @@ from noc.store import Depo
 
 GECIT = "192.168.10.1"
 DAKIKA = 180
-# 00:00:5e:00:53:xx, belgelerde örnek olarak kullanılmak üzere ayrılmış MAC aralığıdır.
-CIHAZLAR = {f"192.168.10.{n}": f"00:00:5e:00:53:{n:02x}" for n in (1, 10, 11, 20, 31, 32, 33)}
+# İlk 3 bayt gerçek üretici kodudur, gerisi uydurmadır.
+CIHAZLAR = {
+    GECIT: "00:0a:eb:00:00:01",
+    "192.168.10.10": "00:11:32:00:00:10",
+    "192.168.10.11": "b8:27:eb:00:00:11",
+    "192.168.10.20": "00:15:5d:00:00:20",
+    "192.168.10.31": "3c:07:54:00:00:31",
+    "192.168.10.32": "00:1b:21:00:00:32",
+    "192.168.10.33": "00:1b:21:00:00:33",
+}
+YABANCI = "f0:9f:c2:00:00:77"
 SERVISLER = [  # ad, adres, port, olağan gecikme (ms)
     ("Modem arayüzü", GECIT, 80, 3),
     ("Dosya sunucusu SSH", "192.168.10.10", 22, 2),
@@ -32,19 +41,19 @@ def demo_uret(yol: str | Path) -> None:
 
     for dakika in range(DAKIKA):
         if dakika == 40:  # tanınmayan cihaz bağlanır
-            arp["192.168.10.77"] = "00:00:5e:00:53:77"
+            arp["192.168.10.77"] = YABANCI
         if dakika == 60:  # telefon: rastgele MAC
             arp["192.168.10.78"] = "02:00:5e:00:53:78"
         if dakika == 120:  # DHCP bir cihaza yeni IP verir
             arp["192.168.10.45"] = arp.pop("192.168.10.33")
         if dakika == 160:  # ağ geçidinin yerine başka bir cihaz geçer
-            arp[GECIT] = "00:00:5e:00:53:77"
+            arp[GECIT] = YABANCI
 
         olcumler = []
         for ad, adres, port, olagan in SERVISLER:
             durum = ACIK
             gecikme = max(0.5, rastgele.gauss(olagan, olagan * 0.15))
-            if ad == "Dosya sunucusu SSH" and 80 <= dakika < 92:
+            if ad == "Dosya sunucusu SSH" and 75 <= dakika < 111:
                 durum, gecikme = ZAMAN_ASIMI, None
             if ad == "Web sitesi HTTPS" and 135 <= dakika < 150:
                 gecikme = rastgele.gauss(240, 25)

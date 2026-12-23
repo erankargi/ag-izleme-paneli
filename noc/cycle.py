@@ -14,13 +14,16 @@ def turu_isle(
     olaylar = arp_kurallari(
         depo.cihazlar(), arp_tablosu, gecit_ip, depo.ayar_oku(gecit_anahtari)
     )
+    bosluk = 3 * float(depo.ayar_oku("aralik_sn") or 60)
     with depo.db:  # tur ya bütünüyle yazılır ya da hiç yazılmaz
         depo.cihazlari_yaz(zaman, arp_tablosu)
         if gecit_ip in arp_tablosu:
             depo.ayar_yaz(gecit_anahtari, arp_tablosu[gecit_ip])
         for olcum in olcumler:
             depo.olcum_yaz(zaman, olcum)
-            olaylar += servis_kurallari(olcum.ad, depo.gecmis(olcum.ad))
+            olaylar += servis_kurallari(
+                olcum.ad, depo.gecmis(olcum.ad), depo.hatalar(olcum.ad), zaman, bosluk
+            )
         for olay in olaylar:
             depo.olay_yaz(zaman, olay)
     return olaylar

@@ -61,17 +61,28 @@ class Depo:
         ).fetchall()
         return satirlar[::-1]
 
+    def hatalar(self, ad: str) -> list[float]:
+        """Son ölçümden önceki en yakın başarılı ölçümden beri görülen hataların zamanları."""
+        return [z for (z,) in self.db.execute(
+            "SELECT zaman FROM olcum WHERE ad = :ad AND durum != 'acik' AND id > COALESCE(("
+            "  SELECT MAX(id) FROM olcum WHERE ad = :ad AND durum = 'acik'"
+            "  AND id < (SELECT MAX(id) FROM olcum WHERE ad = :ad)), 0) ORDER BY id",
+            {"ad": ad},
+        )]
+
     def olay_yaz(self, zaman: float, olay: Olay) -> None:
         self.db.execute(
             "INSERT INTO olay (zaman, tur, seviye, mesaj) VALUES (?, ?, ?, ?)",
             (zaman, olay.tur, olay.seviye, olay.mesaj),
         )
 
-    def bildirilecekler(self, baslangic: float) -> list[tuple[int, float, str, str]]:
+    def bildirilecekler(self, baslangic: float, simdi: float) -> list[tuple[int, float, str, str]]:
         return self.db.execute(
             "SELECT id, zaman, seviye, mesaj FROM olay WHERE bildirildi = 0 AND zaman >= ? "
-            "AND (seviye != 'bilgi' OR tur = 'SERVIS_DUZELDI') ORDER BY id",
-            (baslangic,),
+            "AND (seviye != 'bilgi' OR tur = 'SERVIS_DUZELDI') "
+            # Bağlantı gelince birikmiş eski hatırlatmalar toplu gitmesin.
+            "AND NOT (tur = 'SERVIS_HALA_KAPALI' AND zaman < ?) ORDER BY id",
+            (baslangic, simdi - 300),
         ).fetchall()
 
     def bildirildi(self, olay_id: int) -> None:

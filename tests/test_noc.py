@@ -10,8 +10,10 @@ from noc.arp import agi_uyandir, arp_coz, rastgele_mac_mi
 from noc.cycle import turu_isle
 from noc.demo import demo_uret
 from noc.probe import ACIK, HATA, KAPALI, ZAMAN_ASIMI, Olcum, dns_cevabi_gecerli, dns_olc, tcp_olc
-from noc.rules import arp_kurallari, servis_kurallari
+from noc.report import csv_yap, markdown_yap, rapor_hazirla
+from noc.rules import arp_kurallari
 from noc.store import Depo
+from noc.vendor import uretici
 
 GECIT, GMAC = "10.0.0.1", "00:00:5e:00:53:01"
 A, B = "00:00:5e:00:53:0a", "00:00:5e:00:53:0b"
@@ -68,9 +70,14 @@ def test_gecit_mac_degisimi_kritik():
 
 # --- Servis kuralları ---
 
-def olay_akisi(gecmis):
+def olay_akisi(gecmis, aralik=60):
     """Ölçümler sırayla geldiğinde üretilen bütün olaylar."""
-    return [t for i in range(1, len(gecmis) + 1) for t in turler(servis_kurallari("x", gecmis[:i]))]
+    depo = Depo(":memory:")
+    olaylar = []
+    for i, (durum, ms) in enumerate(gecmis):
+        olaylar += turu_isle(depo, i * aralik, {}, None, [Olcum("x", "a", 1, durum, ms)])
+    depo.kapat()
+    return olaylar
 
 
 def test_tek_takilma_alarm_uretmez():
@@ -79,11 +86,38 @@ def test_tek_takilma_alarm_uretmez():
 
 def test_dusme_ve_duzelme_birer_kez_bildirilir():
     akis = [(ACIK, 5.0)] * 5 + [(ZAMAN_ASIMI, None)] * 8 + [(ACIK, 5.0)] * 5
-    assert olay_akisi(akis) == ["SERVIS_DUSTU", "SERVIS_DUZELDI"]
+    olaylar = olay_akisi(akis)
+    assert turler(olaylar) == ["SERVIS_DUSTU", "SERVIS_DUZELDI"]
+    assert "kesinti: 8 dk" in olaylar[1].mesaj
+
+
+def test_suren_kesinti_yarim_saatte_bir_hatirlatilir():
+    # İlk uyarı 2. dakikada; hatırlatmalar 32. ve 62. dakikada.
+    akis = [(ZAMAN_ASIMI, None)] * 70 + [(ACIK, 5.0)]
+    olaylar = olay_akisi(akis)
+    assert turler(olaylar) == ["SERVIS_DUSTU", "SERVIS_HALA_KAPALI", "SERVIS_HALA_KAPALI", "SERVIS_DUZELDI"]
+    assert ["32 dk" in olaylar[1].mesaj, "1 sa 2 dk" in olaylar[2].mesaj] == [True, True]
+
+
+def test_izlemenin_kapali_oldugu_sure_kesinti_sayilmaz():
+    def isle(zamanlar_ve_durumlar):
+        depo = Depo(":memory:")
+        olaylar = []
+        for zaman, durum in zamanlar_ve_durumlar:
+            olaylar += turu_isle(depo, zaman, {}, None, [Olcum("x", "a", 1, durum)])
+        depo.kapat()
+        return olaylar
+
+    # 5 dakikalık kesinti görülür, bilgisayar 15 saat kapanır, açılınca servis çalışıyordur.
+    olaylar = isle([(i * 60, ZAMAN_ASIMI) for i in range(6)] + [(54000, ACIK)])
+    assert turler(olaylar) == ["SERVIS_DUSTU", "SERVIS_DUZELDI"]
+    assert "en az 5 dk" in olaylar[1].mesaj
+    # Boşluğun iki yanındaki hatalar "üst üste" sayılmaz.
+    assert isle([(0, ZAMAN_ASIMI), (60, ZAMAN_ASIMI), (54000, ZAMAN_ASIMI)]) == []
 
 
 def test_gecikme_bir_kez_bildirilir():
-    assert olay_akisi([(ACIK, 20.0)] * 12 + [(ACIK, 200.0)] * 8) == ["GECIKME_YUKSEK"]
+    assert turler(olay_akisi([(ACIK, 20.0)] * 12 + [(ACIK, 200.0)] * 8)) == ["GECIKME_YUKSEK"]
 
 
 def test_kucuk_gecikme_farki_onemsenmez():
@@ -127,7 +161,7 @@ def test_demo_butun_olaylari_birer_kez_uretir(tmp_path):
     demo_uret(yol)
     depo = Depo(yol)
     assert [t for (t,) in depo.db.execute("SELECT tur FROM olay ORDER BY id")] == [
-        "YENI_CIHAZ", "YENI_CIHAZ", "SERVIS_DUSTU", "SERVIS_DUZELDI",
+        "YENI_CIHAZ", "YENI_CIHAZ", "SERVIS_DUSTU", "SERVIS_HALA_KAPALI", "SERVIS_DUZELDI",
         "IP_DEGISTI", "GECIKME_YUKSEK", "GECIT_MAC_DEGISTI",
     ]
     depo.kapat()
@@ -137,7 +171,7 @@ def test_gonderilemeyen_uyari_sonra_yeniden_denenir(tmp_path, monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
     depo = Depo(tmp_path / "ag.db")
-    for zaman in (1, 2, 3):
+    for zaman in range(0, 2400, 60):  # 32. dakikadaki hatırlatma artık bayat, gönderilmemeli
         turu_isle(depo, zaman, {}, None, [Olcum("x", "a", 1, ZAMAN_ASIMI)])
 
     monkeypatch.setattr(notify, "telegram_gonder", lambda metin: False)
@@ -168,4 +202,26 @@ def test_eski_ip_arp_tablosunda_kalsa_da_degisim_kacmaz(tmp_path):
     tablolar = [{"10.0.0.10": A}, {"10.0.0.10": A, "10.0.0.20": A}, {"10.0.0.20": A}, {"10.0.0.20": A}]
     olaylar = [t for z, tablo in enumerate(tablolar) for t in turler(turu_isle(depo, z, tablo, None, []))]
     assert olaylar == ["IP_DEGISTI"]
+    depo.kapat()
+
+
+def test_uretici_bulma():
+    assert uretici("b8:27:eb:01:02:03") == "Raspberry Pi Foundation"
+    assert uretici("ba:27:eb:01:02:03") == "Rastgele MAC"
+    assert uretici("fc:ff:ff:00:00:00") == "Bilinmiyor"
+
+
+def test_rapor_kesintiyi_sayar_izleme_boslugunu_saymaz():
+    depo = Depo(":memory:")
+    # 10 iyi, 4 hatalı, 5 iyi, 1 hatalı (kesinti değil), sonra 2 saat kapalı, 5 iyi
+    durumlar = [ACIK] * 10 + [ZAMAN_ASIMI] * 4 + [ACIK] * 5 + [ZAMAN_ASIMI] + [ACIK] * 5
+    for i, durum in enumerate(durumlar):
+        zaman = i * 60 + (7200 if i >= 20 else 0)
+        turu_isle(depo, zaman, {}, None, [Olcum("SSH", "a", 22, durum, 10.0 if durum == ACIK else None)])
+    rapor = rapor_hazirla(depo.db, 24 * 60 + 7200, 24, 60)
+    s = rapor.servisler[0]
+    assert (s.olcum, s.erisilebilirlik, s.kesinti, s.kesinti_sn, s.ort_ms) == (25, 80.0, 1, 240, 10.0)
+    assert rapor.olculen_sn == 23 * 60
+    assert csv_yap(rapor).decode("utf-8-sig").splitlines()[1] == "SSH;80,00;1;4 dk;10,0;10,0;25;23 dk"
+    assert "| SSH | 80,00 | 1 | 4 dk |" in markdown_yap(rapor)
     depo.kapat()

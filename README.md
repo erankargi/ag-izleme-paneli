@@ -15,20 +15,28 @@ pip install -r requirements.txt
 python main.py --demo
 ```
 
-Panel `http://localhost:8501` adresinde açılır. Demo üç saatlik bir ofis ağı kaydıdır: yeni bir cihaz bağlanır, SSH sunucusu düşüp geri gelir, bir cihazın IP'si değişir, web sitesi yavaşlar ve ağ geçidinin MAC adresi değişir. Uyarıları gerçek izlemedeki kuralların aynısı üretir.
+Panel `http://localhost:8501` adresinde açılır. Demo üç saatlik bir ofis ağı kaydıdır: yeni bir cihaz bağlanır, SSH sunucusu 36 dakika kapalı kalıp geri gelir, bir cihazın IP'si değişir, web sitesi yavaşlar ve ağ geçidinin MAC adresi değişir. Uyarıları gerçek izlemedeki kuralların aynısı üretir.
 
 ## Neyi izler?
 
 | İzlenen | Nasıl? | Ne zaman olay üretir? | Seviye | Telegram |
 |---|---|---|---|---|
 | Ağ geçidi | Geçidin IP-MAC eşleşmesi | MAC değişince (ARP sahteciliği belirtisi olabilir) | Kritik | Evet |
-| SSH, HTTP/S, RDP gibi servisler | TCP bağlantısı kurma | Üst üste 3 ölçüm başarısız olunca; düzelince de haber verir | Kritik | Evet |
-| DNS | UDP üzerinden gerçek bir `example.com` sorgusu | Üst üste 3 ölçüm başarısız olunca; düzelince de haber verir | Kritik | Evet |
+| SSH, HTTP/S, RDP gibi servisler | TCP bağlantısı kurma | Üst üste 3 ölçüm başarısız olunca | Kritik | Evet |
+| DNS | UDP üzerinden gerçek bir `example.com` sorgusu | Üst üste 3 ölçüm başarısız olunca | Kritik | Evet |
 | Gecikme | Bağlantı ya da cevap süresi (ms) | Üst üste 3 ölçüm, normalin hem 3 katını hem 50 ms fazlasını aşınca | Uyarı | Evet |
 | Yeni cihaz | İşletim sisteminin ARP tablosu | Daha önce görülmemiş bir MAC adresi çıkınca | Uyarı (rastgele MAC ise bilgi) | Yalnızca uyarı |
 | IP değişikliği | Aynı MAC'in önceki IP'siyle karşılaştırma | Cihaz eski IP'sini bırakıp yenisine geçince | Bilgi | Hayır |
 
+Aynı arıza her dakika mesaj üretmez: ilk uyarıdan sonra kesinti sürdükçe 30 dakikada bir hatırlatma, düzelince de kesinti süresiyle birlikte kapanış mesajı gider.
+
 Varsayılan ölçüm aralığı 60 saniyedir; düşen bir servis yaklaşık 2-3 dakikada bildirilir. "Normal" gecikme, servisin yakın geçmişteki ölçümlerinin ortancasıdır ve en az 10 başarılı ölçüm ister.
+
+Yeni cihaz uyarılarında ve cihaz listesinde, MAC adresinin ilk 3 baytından bulunan üretici adı da yazar.
+
+## Erişilebilirlik özeti
+
+Panelden son 24 saatin ya da 7 günün özeti CSV veya Markdown olarak indirilir: servis başına erişilebilirlik yüzdesi, kesinti sayısı ve süresi, ortalama ve en yüksek gecikme. Markdown raporunda yeni cihazlar da listelenir. İzlemenin kapalı olduğu süre kesinti sayılmaz; iki raporda da izlemenin gerçekten kaç saat çalıştığı yazar.
 
 ## Nasıl çalışır?
 
@@ -54,6 +62,8 @@ flowchart LR
 | `noc/cycle.py` | Bir ölçüm turunu işleme |
 | `noc/store.py` | SQLite |
 | `noc/notify.py` | Telegram |
+| `noc/report.py` | Erişilebilirlik özeti, CSV ve Markdown |
+| `noc/vendor.py` | MAC adresinden üretici bulma |
 | `noc/demo.py` | Demo verisi |
 
 ## Kendi ağında kullan
@@ -75,7 +85,7 @@ python main.py --panel               # ikinci terminalde paneli aç
 
 Yönetici izni gerekmez. macOS'ta cihaz sayısı 0 çıkıyorsa Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ bölümünden Python'a izin ver.
 
-**Telegram (isteğe bağlı):** [@BotFather](https://t.me/BotFather) ile bir bot aç, `.env.example` dosyasını `.env` adıyla kopyalayıp doldur. Bağlantı kesikken gönderilemeyen uyarılar, izleme açık kaldığı sürece yeniden denenir.
+**Telegram (isteğe bağlı):** [@BotFather](https://t.me/BotFather) ile bir bot aç, `.env.example` dosyasını `.env` adıyla kopyalayıp doldur. Sohbet numaran (`TELEGRAM_CHAT_ID`), bota bir mesaj yazdıktan sonra Telegram Bot API'nin `getUpdates` cevabındaki `chat.id` değeridir. Bağlantı kesikken gönderilemeyen uyarılar, izleme açık kaldığı sürece yeniden denenir.
 
 ## Testler
 
@@ -92,5 +102,7 @@ Testler dış ağa çıkmaz; ölçüm kodu bu bilgisayarda açılan geçici soke
 - Telefonlar rastgele MAC kullanabildiği için aynı telefon yeni cihaz gibi görünebilir.
 - DNS ölçümü, sunucunun dış adları çözebildiğini gösterir. İnternet kesilince çalışan bir iç DNS sunucusu da hatalı görünebilir.
 - Tek ağ için tasarlandı. Aynı geçit IP'sini kullanan başka bir ağa geçince yanlış alarm verir.
+- Sahte ARP paketi üretmez, trafiği dinlemez. Servislere normal TCP ve DNS bağlantısıyla sorar; `--tara` ise ağdaki her adrese paket yollar.
+- Üretici adı IEEE'nin [açık listesinden](https://standards-oui.ieee.org/oui/oui.csv) gelir (23 Aralık 2026 kopyası). Rastgele MAC'lerde üretici bulunamaz.
 - MAC adresi taklit edilebilir; bu proje bir güvenlik duvarının ya da saldırı tespit sisteminin yerini tutmaz.
 - Yalnızca IPv4 desteklenir. macOS'ta denendi; Linux için kod var ama denenmedi.
